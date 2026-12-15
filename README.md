@@ -86,11 +86,28 @@ To change them, edit the file, then deploy and release a new version with the Fo
 
 The app has no install-time parameters on purpose: a parameterized field on the workflow event query made the template unreadable and blocked its provisioning.
 
+## Coverage
+
+A window opens only for a dnf or yum command run in a sudo session.
+
+| Patch method | Example | Window opens | Window closes | Status |
+|---|---|---|---|---|
+| dnf with sudo, interactive session | `sudo dnf -y update <pkg>` | Yes | At the end of the session | Covered, tested |
+| dnf from a root shell | `sudo -i`, then `dnf -y update` | Yes | At the end of the session, or at the timeout if left open | Covered, tested |
+| yum, or dnf install | `sudo yum update`, `sudo dnf install <pkg>` | Yes: yum is dnf on RHEL 8 and 9 | As above | Covered by the rule, not tested separately |
+| Read-only dnf command | `dnf check-update`, `dnf list` | No, on purpose | None | Intended, tested |
+| Remote job running the dnf command | Ansible command or shell task, Satellite remote execution | Expected: same command line | At the timeout: no interactive logon | Expected, not tested |
+| Ansible dnf module | `ansible.builtin.dnf` | Expected no: the module calls dnf as a Python library, not the dnf command | None | Not covered, not tested |
+| Automatic updates | `dnf-automatic`, PackageKit, Cockpit | No: no dnf command line | None | Not covered |
+| rpm used directly | `rpm -Uvh <file>.rpm` | No: outside the rule pattern | None | Not covered |
+| Other operating systems | Windows, Linux distributions other than RHEL | No | None | Out of scope |
+
+When no window opens, every change of the patch stays in FileVantage: nothing is suppressed by mistake. A command such as `rpm -U` can be added to the PATCH-START rule pattern without changing the app (not tested). Patching with no dnf command line, such as the Ansible dnf module or dnf-automatic, needs a change of the app.
+
 ## Limits
 
 - Any account that can run dnf or yum with sudo on a server in scope opens a window. Only the changes of its own sudo session are suppressed, and the window records the account.
-- Patches run without an interactive session (Ansible, Satellite, timers) were not tested. They are expected to close on the timeout.
-- Only dnf and yum open a window. `rpm -U` or a configuration tool writing files does not.
+- Patch methods without a dnf or yum command line do not open a window: see Coverage.
 - A change that reaches FileVantage more than three minutes after the session ended is not suppressed.
 - Suppressed changes are never purged and can be reviewed or unsuppressed in FileVantage.
 - Each patch uses about 15 Fusion SOAR actions, and each safety net run about 3. They count in the Fusion SOAR monthly allowance.
