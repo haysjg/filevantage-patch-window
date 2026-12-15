@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema",
+  "type": "object",
+  "properties": {
+    "windows": {
+      "type": "array",
+      "description": "Due windows, oldest first, with all their stored fields",
+      "items": {
+        "type": "object",
+        "properties": {
+          "window_key": {
+            "type": "string",
+            "description": "Collection object key"
+          },
+          "due_reason": {
+            "type": "string",
+            "description": "suppress_failed or timeout"
+          },
+          "aid": {
+            "type": "string",
+            "description": "Falcon host ID"
+          },
+          "session_process_id": {
+            "type": "string",
+            "description": "SessionProcessId of the sudo session that runs the patch"
+          },
+          "status": {
+            "type": "string",
+            "description": "Window status"
+          },
+          "timeout_ts": {
+            "type": "integer",
+            "description": "Epoch seconds after which the safety net closes the window"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Host name"
+          },
+          "user": {
+            "type": "string",
+            "description": "Interactive user who started the patch"
+          },
+          "command_line": {
+            "type": "string",
+            "description": "Command line of the patch process"
+          },
+          "dnf_process_id": {
+            "type": "string",
+            "description": "TargetProcessId of the dnf/yum process"
+          },
+          "detection_id": {
+            "type": "string",
+            "description": "Composite ID of the PATCH-START detection"
+          },
+          "opened_ts": {
+            "type": "integer",
+            "description": "Epoch seconds when the window was opened"
+          },
+          "closed_ts": {
+            "type": "integer",
+            "description": "Epoch seconds when the window was closed"
+          },
+          "close_reason": {
+            "type": "string",
+            "description": "Why the window was closed"
+          },
+          "changes_suppressed": {
+            "type": "integer",
+            "description": "Number of FileVantage changes suppressed for this window"
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "integer",
+      "description": "Number of windows returned"
+    },
+    "candidates": {
+      "type": "integer",
+      "description": "Distinct keys returned by the collection search"
+    },
+    "skipped": {
+      "type": "integer",
+      "description": "Candidates not due after re-reading the object (stale index, closed, timeout not reached)"
+    },
+    "more": {
+      "type": "boolean",
+      "description": "True when more due windows remain than max_windows"
+    },
+    "message": {
+      "type": "string",
+      "description": "Error summary, empty when ok"
+    }
+  },
+  "required": [
+    "windows",
+    "count",
+    "candidates",
+    "skipped",
+    "more",
+    "message"
+  ]
+}

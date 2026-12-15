@@ -1,0 +1,535 @@
+name: FIM Patch Window - Patch window
+description: Opens a patch window when the Custom IOA PATCH-START fires, waits for the end of the sudo session, then suppresses the FileVantage changes of that session.
+trigger:
+    next:
+        - tactic_is_custom_intelligence
+    event: Investigatable/EPP
+    name: Detection > EPP Detection
+    type: Signal
+    version_constraint: ~1
+actions:
+    CloseWindow:
+        id: collections.patch_windows.create
+        name: Close window in patch_windows
+        properties:
+            aid: ${data['WorkflowSpecificEventQuery.results'][0].aid}
+            changes_suppressed: ${data['GetCloseSummary.results'][0].changes_suppressed}
+            close_reason: ${data['WorkflowCustomVariable.close_reason']}
+            closed_ts: ${data['GetCloseSummary.results'][0].closed_ts}
+            command_line: ${data['WorkflowSpecificEventQuery.results'][0].CommandLine}
+            custom_storage_object_key: ${data['WorkflowSpecificEventQuery.results'][0].window_key}
+            detection_id: ${data['GetDetectionDetails.composite_id']}
+            dnf_process_id: ${data['WorkflowSpecificEventQuery.results'][0].TargetProcessId}
+            hostname: ${data['WorkflowSpecificEventQuery.results'][0].ComputerName}
+            opened_ts: ${data['WorkflowSpecificEventQuery.results'][0].opened_ts}
+            session_process_id: ${data['WorkflowSpecificEventQuery.results'][0].SessionProcessId}
+            status: ${data['WorkflowCustomVariable.window_status']}
+            timeout_ts: ${data['WorkflowSpecificEventQuery.results'][0].timeout_ts}
+            user: '${data[''WorkflowSpecificEventQuery.results''][0].patch_user != '''' ? data[''WorkflowSpecificEventQuery.results''][0].patch_user : data[''Trigger.Detection.EPP.GrandParentProcess.UserName'']}'
+        version_constraint: ~0
+    CreateCloseReason:
+        id: 702d15788dbbffdf0b68d8e2f3599aa4
+        class: CreateVariable
+        name: Create variable close_reason
+        next:
+            - ForEachPatchSession
+        properties:
+            variable_schema:
+                properties:
+                    close_reason:
+                        type: string
+                    window_status:
+                        type: string
+                type: object
+    GetCloseSummary:
+        id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+        inline_configuration:
+            input_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    aid:
+                        type: string
+                    session_process_id:
+                        type: string
+                required:
+                    - aid
+                    - session_process_id
+                type: object
+            output_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    changes_suppressed:
+                        type: integer
+                    closed_ts:
+                        type: integer
+                type: object
+            config:
+                description: ''
+                end: now
+                repo_or_view: search-all
+                search_name: FIM Patch Window - get close summary
+                search_query: '#event_simpleName=FileIntegrityMonitorRuleMatched aid=?aid
+
+                    | join(query={#event_simpleName=ProcessRollup2 aid=?aid SessionProcessId=?session_process_id | ContextProcessId := TargetProcessId}, field=ContextProcessId, include=[SessionProcessId])
+
+                    | change_id := replace("-", with="", field=id)
+
+                    | groupBy([change_id], function=[])
+
+                    | count(as=changes_suppressed)
+
+                    | closed_ts := now() / 1000
+
+                    | closed_ts := math:floor(closed_ts)
+
+                    | table([changes_suppressed, closed_ts])'
+                search_query_args:
+                    aid: ffffffffffffffffffffffffffffffff
+                    session_process_id: test
+                start: 7d
+                tags:
+                    - FIM-PATCH-WINDOW
+        class: Inline.QueryEvent
+        name: FIM patch window - get close summary
+        next:
+            - CloseWindow
+        properties:
+            aid: ${data['WorkflowSpecificEventQuery.results'][0].aid}
+            logscale_search_start_time: 1 day
+            output_files_only: false
+            session_process_id: ${data['WorkflowSpecificEventQuery.results'][0].SessionProcessId}
+            workflow_csv_header_fields: []
+            workflow_export_event_query_results_to_csv: false
+        version_constraint: ~1
+    GetDetectionDetails:
+        id: 089d7ff051b274992d1c3e15b59c8f6b
+        name: Get detection details
+        next:
+            - data39getdetectiondetails_raw_response39_rule_instance_name__39patch_start_rhel_dnfyum_update39
+        properties:
+            investigatable_id: ${Trigger.Detection.DetectionID}
+        version_constraint: ~1
+    GetPatchChanges:
+        id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+        inline_configuration:
+            input_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    aid:
+                        type: string
+                    batch_size:
+                        type: integer
+                    session_process_id:
+                        type: string
+                required:
+                    - aid
+                    - session_process_id
+                    - batch_size
+                type: object
+            output_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    batch:
+                        type: string
+                    batch_size:
+                        type: integer
+                    ids_inner:
+                        type: string
+                    ids_json:
+                        type: string
+                type: object
+            config:
+                description: ''
+                end: now
+                repo_or_view: search-all
+                search_name: FIM Patch Window - get patch changes
+                search_query: '#event_simpleName=FileIntegrityMonitorRuleMatched aid=?aid
+
+                    | join(query={#event_simpleName=ProcessRollup2 aid=?aid SessionProcessId=?session_process_id | ContextProcessId := TargetProcessId}, field=ContextProcessId, include=[SessionProcessId])
+
+                    | change_id := replace("-", with="", field=id)
+
+                    | groupBy([change_id], function=[])
+
+                    | sort(change_id, order=asc, limit=max)
+
+                    | accumulate(count(as=n))
+
+                    | batch := (n - 1) / ?batch_size
+
+                    | batch := math:floor(batch)
+
+                    | groupBy([batch], function=[collect(change_id, separator="\",\""), count(as=batch_size)])
+
+                    | ids_json := format("[\"%s\"]", field=[change_id])
+
+                    | ids_inner := change_id
+
+                    | table([batch, batch_size, ids_json, ids_inner])'
+                search_query_args:
+                    aid: ffffffffffffffffffffffffffffffff
+                    batch_size: '100'
+                    session_process_id: test
+                start: 7d
+                tags:
+                    - FIM-PATCH-WINDOW
+        class: Inline.QueryEvent
+        name: FIM patch window - get patch changes
+        next:
+            - ForEachEventQueryResultsSequentially
+        properties:
+            aid: ${data['WorkflowSpecificEventQuery.results'][0].aid}
+            batch_size: 100
+            logscale_search_start_time: 1 day
+            output_files_only: false
+            session_process_id: ${data['WorkflowSpecificEventQuery.results'][0].SessionProcessId}
+            workflow_csv_header_fields: []
+            workflow_export_event_query_results_to_csv: false
+        version_constraint: ~1
+    IngestionSleep:
+        id: 4f1af1ae4c13dc1e3bcd725f8dc0f63b
+        name: Wait for FIM ingestion
+        next:
+            - GetPatchChanges
+        properties:
+            sleep_time: 180s
+        version_constraint: ~1
+    WorkflowSpecificEventQuery:
+        id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+        inline_configuration:
+            input_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    aid:
+                        type: string
+                        title: Aid
+                        description: Falcon host ID (aid) of the patched host
+                    dnf_process_id:
+                        type: string
+                        title: Dnf process id
+                        description: dnf/yum process from the PATCH-START detection (TargetProcessId or pid:<aid>:<id>)
+                    timeout_seconds:
+                        type: integer
+                        title: Timeout seconds
+                        default: 14400
+                required:
+                    - aid
+                    - dnf_process_id
+                    - timeout_seconds
+                type: object
+                description: Generated request schema
+            output_schema:
+                $schema: https://json-schema.org/draft-07/schema
+                properties:
+                    CommandLine:
+                        type: string
+                        title: CommandLine
+                    ComputerName:
+                        type: string
+                        title: ComputerName
+                    SessionProcessId:
+                        type: string
+                    TargetProcessId:
+                        type: string
+                    aid:
+                        type: string
+                        title: Aid
+                    opened_ts:
+                        type: integer
+                        title: Opened ts
+                    timeout_ts:
+                        type: integer
+                        title: Timeout ts
+                    window_key:
+                        type: string
+                        title: Window key
+                    LogonTime:
+                        type: string
+                    patch_uid:
+                        type: string
+                    patch_user:
+                        type: string
+                type: object
+                description: Generated response schema
+            config:
+                description: ''
+                end: now
+                repo_or_view: search-all
+                search_name: FIM Patch Window - get patch session
+                search_query: '#event_simpleName=ProcessRollup2 aid=?aid
+
+                    | pidin := ?dnf_process_id
+
+                    | pidin := replace("^pid:[0-9a-f]+:", with="", field=pidin)
+
+                    | test(TargetProcessId == pidin)
+
+                    | head(1)
+
+                    | join(query={#event_simpleName=ProcessRollup2 aid=?aid | groupBy([SessionProcessId], function=min(ProcessStartTime, as=leader_start))}, field=SessionProcessId, include=[leader_start],
+                    mode=left)
+
+                    | join(query={#event_simpleName=UserLogon aid=?aid | rename(field=UserName, as=patch_user) | rename(field=UID, as=patch_uid)}, field=aid, include=[LogonTime, patch_user, patch_uid],
+                    mode=left, limit=1000, max=1000)
+
+                    | default(field=[LogonTime, leader_start], value=0)
+
+                    | case { test(LogonTime <= leader_start) | test(leader_start - LogonTime < 2) | ok := 1; * | ok := 0; }
+
+                    | sort(ok, order=desc, limit=1)
+
+                    | case { ok=1; * | patch_user := "" | patch_uid := "" | LogonTime := ""; }
+
+                    | opened_ts := now() / 1000
+
+                    | opened_ts := math:floor(opened_ts)
+
+                    | timeout_ts := opened_ts + ?timeout_seconds
+
+                    | format("%s_%s", field=[aid, SessionProcessId], as=window_key)
+
+                    | table([window_key, aid, SessionProcessId, TargetProcessId, ComputerName, CommandLine, opened_ts, timeout_ts, LogonTime, patch_uid, patch_user])'
+                search_query_args:
+                    aid: ffffffffffffffffffffffffffffffff
+                    dnf_process_id: pid:ffffffffffffffffffffffffffffffff:test
+                    timeout_seconds: '14400'
+                start: 7d
+                tags:
+                    - FIM-PATCH-WINDOW
+        class: Inline.QueryEvent
+        name: Workflow-specific event query
+        next:
+            - event_count_is_greater_than_0
+        properties:
+            aid: ${data['GetDetectionDetails.agent_id']}
+            dnf_process_id: ${data['Trigger.Detection.EPP.Process.ThreatGraphProcessID']}
+            logscale_search_start_time: 1 hr
+            output_files_only: false
+            timeout_seconds: 14400
+            workflow_csv_header_fields: []
+            workflow_export_event_query_results_to_csv: false
+        version_constraint: ~1
+conditions:
+    data39getdetectiondetails_raw_response39_rule_instance_name__39patch_start_rhel_dnfyum_update39:
+        next:
+            - WorkflowSpecificEventQuery
+        cel_expression: 'data[''GetDetectionDetails.raw_response''].rule_instance_name == ''PATCH-START RHEL dnf/yum update''
+
+            '
+        display:
+            - 'data[&#39;GetDetectionDetails.raw_response&#39;].rule_instance_name == &#39;PATCH-START RHEL dnf/yum update&#39;
+
+                '
+    event_count_is_greater_than_0:
+        next:
+            - CreateCloseReason
+        expression: WorkflowSpecificEventQuery.event_count:>0
+        display:
+            - Event count is greater than 0
+        name: Patch session found
+    tactic_is_custom_intelligence:
+        next:
+            - GetDetectionDetails
+        expression: Trigger.Detection.EPP.Behavior.TacticName:'Custom Intelligence'
+        display:
+            - Tactic is equal to Custom Intelligence
+        name: Custom IOA detection
+loops:
+    ForEachEventQueryResultsSequentially:
+        display: For each Event query results Sequentially
+        name: For each Event query results Sequentially
+        next:
+            - GetCloseSummary
+        for:
+            input: GetPatchChanges.results
+            continue_on_partial_execution: false
+            sequential: true
+        trigger:
+            next:
+                - FvSuppress
+        actions:
+            FvSuppress:
+                id: functions.fv_suppress.suppress
+                name: Suppress FileVantage changes (fv_suppress)
+                next:
+                    - suppress_not_ok
+                properties:
+                    change_ids: ${data['GetPatchChanges.results.#.ids_inner']}
+                    comment: Patch window ${data['WorkflowSpecificEventQuery.results'][0].window_key} closed by Fusion SOAR (${data['WorkflowCustomVariable.close_reason']})
+                    fail_fast_enabled: false
+                version_constraint: ~0
+            SetSuppressFailed:
+                id: 6c6eab39063fa3b72d98c82af60deb8a
+                class: UpdateVariable
+                name: Set window_status to suppress_failed
+                properties:
+                    WorkflowCustomVariable:
+                        close_reason: ${data['WorkflowCustomVariable.close_reason']}
+                        window_status: suppress_failed
+                version_constraint: ~1
+        conditions:
+            suppress_not_ok:
+                next:
+                    - SetSuppressFailed
+                cel_expression: data['FvSuppress.FaaS.fv_suppress.suppress.status'] != 'ok' || data['FvSuppress.FaaS.fv_suppress.suppress.not_found'] > 0
+                display:
+                    - fv_suppress status is not ok, or changes unknown to FileVantage
+                name: Suppress not ok
+    ForEachPatchSession:
+        display: For each patch session
+        name: For each patch session
+        next:
+            - WaitForSessionEnd
+        for:
+            input: WorkflowSpecificEventQuery.results
+            continue_on_partial_execution: false
+            sequential: true
+        trigger:
+            next:
+                - AddObjectToPatchWindows
+        actions:
+            AddObjectToPatchWindows:
+                id: collections.patch_windows.create
+                name: Add object to patch_windows
+                next:
+                    - InitCloseReason
+                properties:
+                    aid: ${data['WorkflowSpecificEventQuery.results.#.aid']}
+                    command_line: ${data['WorkflowSpecificEventQuery.results.#.CommandLine']}
+                    custom_storage_object_key: ${data['WorkflowSpecificEventQuery.results.#.window_key']}
+                    detection_id: ${data['GetDetectionDetails.composite_id']}
+                    dnf_process_id: ${data['WorkflowSpecificEventQuery.results.#.TargetProcessId']}
+                    hostname: ${data['WorkflowSpecificEventQuery.results.#.ComputerName']}
+                    opened_ts: ${data['WorkflowSpecificEventQuery.results.#.opened_ts']}
+                    session_process_id: ${data['WorkflowSpecificEventQuery.results.#.SessionProcessId']}
+                    status: open
+                    timeout_ts: ${data['WorkflowSpecificEventQuery.results.#.timeout_ts']}
+                    user: '${data[''WorkflowSpecificEventQuery.results.#.patch_user''] != '''' ? data[''WorkflowSpecificEventQuery.results.#.patch_user''] : data[''Trigger.Detection.EPP.GrandParentProcess.UserName'']}'
+                version_constraint: ~0
+            InitCloseReason:
+                id: 6c6eab39063fa3b72d98c82af60deb8a
+                class: UpdateVariable
+                name: Set close_reason to timeout
+                properties:
+                    WorkflowCustomVariable:
+                        close_reason: timeout
+                        window_status: closed
+    WaitForSessionEnd:
+        display: Wait for session end
+        name: Wait for session end
+        next:
+            - IngestionSleep
+        for:
+            input: ''
+            continue_on_partial_execution: false
+            max_execution_seconds: 17280
+            max_iteration_count: 48
+            sequential: true
+        trigger:
+            next:
+                - GetSessionLogoff
+        actions:
+            GetSessionLogoff:
+                id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+                inline_configuration:
+                    input_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            aid:
+                                type: string
+                            uid:
+                                type: string
+                                description: UID of the sudo session logon (real admin)
+                            logon_time:
+                                type: string
+                                description: LogonTime of the sudo session logon
+                        required:
+                            - aid
+                            - uid
+                            - logon_time
+                        type: object
+                    output_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            LogonTime:
+                                type: string
+                            UID:
+                                type: string
+                            aid:
+                                type: string
+                            dnf_start:
+                                type: string
+                            logoff_ts:
+                                type: integer
+                        type: object
+                    config:
+                        description: ''
+                        end: now
+                        repo_or_view: search-all
+                        search_name: FIM Patch Window - get session logoff
+                        search_query: '#event_simpleName=UserLogoff aid=?aid
+
+                            | uidin := ?uid
+
+                            | logonin := ?logon_time
+
+                            | test(UID == uidin)
+
+                            | test(LogonTime == logonin)
+
+                            | logoff_ts := @timestamp / 1000
+
+                            | logoff_ts := math:floor(logoff_ts)
+
+                            | table([aid, UID, LogonTime, logoff_ts])'
+                        search_query_args:
+                            aid: ffffffffffffffffffffffffffffffff
+                            uid: test
+                            logon_time: test
+                        start: 7d
+                        tags:
+                            - FIM-PATCH-WINDOW
+                class: Inline.QueryEvent
+                name: FIM patch window - get session logoff
+                next:
+                    - session_logoff_found
+                properties:
+                    aid: ${data['WorkflowSpecificEventQuery.results'][0].aid}
+                    logscale_search_start_time: 1 day
+                    output_files_only: false
+                    workflow_csv_header_fields: []
+                    workflow_export_event_query_results_to_csv: false
+                    uid: ${data['WorkflowSpecificEventQuery.results'][0].patch_uid}
+                    logon_time: ${data['WorkflowSpecificEventQuery.results'][0].LogonTime}
+                version_constraint: ~1
+            LogoffBreak:
+                id: 08277433694a898fee7a993d614d9836
+                class: Break
+                name: Session ended
+                properties: {}
+            SetCloseReasonLogoff:
+                id: 6c6eab39063fa3b72d98c82af60deb8a
+                class: UpdateVariable
+                name: Set close_reason to logoff
+                next:
+                    - LogoffBreak
+                properties:
+                    WorkflowCustomVariable:
+                        close_reason: logoff
+                        window_status: closed
+            WaitSleep:
+                id: 4f1af1ae4c13dc1e3bcd725f8dc0f63b
+                name: Wait 60 s
+                properties:
+                    sleep_time: 300s
+                version_constraint: ~1
+        conditions:
+            session_logoff_found:
+                next:
+                    - SetCloseReasonLogoff
+                expression: GetSessionLogoff.event_count:>0
+                display:
+                    - Session logoff found
+                else:
+                    - WaitSleep
+provision_on_install: true

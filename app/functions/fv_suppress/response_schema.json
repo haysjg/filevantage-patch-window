@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema",
+  "type": "object",
+  "properties": {
+    "status": {"type": "string", "description": "ok, partial or failed"},
+    "requested": {"type": "integer", "description": "Distinct valid change IDs received"},
+    "already_suppressed": {"type": "integer", "description": "Changes already suppressed before this call"},
+    "not_found": {"type": "integer", "description": "Change IDs unknown to FileVantage"},
+    "suppressed": {"type": "integer", "description": "Changes suppressed by this call"},
+    "failed": {"type": "integer", "description": "Changes left unsuppressed because of an error"},
+    "action_ids": {"type": "string", "description": "FileVantage action IDs, comma separated"},
+    "message": {"type": "string", "description": "Error summary, empty when status is ok"}
+  },
+  "required": ["status", "requested", "already_suppressed", "not_found", "suppressed", "failed", "action_ids", "message"]
+}

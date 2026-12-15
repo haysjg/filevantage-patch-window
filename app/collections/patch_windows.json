@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema",
+  "title": "patch_windows",
+  "description": "One object per RHEL patch session (sudo session of dnf/yum). Object key: <aid>_<session_process_id>.",
+  "type": "object",
+  "properties": {
+    "aid": {
+      "type": "string",
+      "description": "Falcon host ID",
+      "x-cs-indexable": true
+    },
+    "session_process_id": {
+      "type": "string",
+      "description": "SessionProcessId of the sudo session that runs the patch"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "closed", "suppress_failed"],
+      "description": "Window status",
+      "x-cs-indexable": true
+    },
+    "timeout_ts": {
+      "type": "integer",
+      "description": "Epoch seconds after which the safety net closes the window",
+      "x-cs-indexable": true
+    },
+    "hostname": {
+      "type": "string",
+      "description": "Host name"
+    },
+    "user": {
+      "type": "string",
+      "description": "Interactive user who started the patch"
+    },
+    "command_line": {
+      "type": "string",
+      "description": "Command line of the patch process"
+    },
+    "dnf_process_id": {
+      "type": "string",
+      "description": "TargetProcessId of the dnf/yum process"
+    },
+    "detection_id": {
+      "type": "string",
+      "description": "Composite ID of the PATCH-START detection"
+    },
+    "opened_ts": {
+      "type": "integer",
+      "description": "Epoch seconds when the window was opened"
+    },
+    "closed_ts": {
+      "type": "integer",
+      "description": "Epoch seconds when the window was closed"
+    },
+    "close_reason": {
+      "type": "string",
+      "enum": ["logoff", "timeout", "safety_net"],
+      "description": "Why the window was closed"
+    },
+    "changes_suppressed": {
+      "type": "integer",
+      "description": "Number of FileVantage changes suppressed for this window"
+    }
+  },
+  "required": ["aid", "session_process_id", "status", "timeout_ts", "opened_ts"]
+}

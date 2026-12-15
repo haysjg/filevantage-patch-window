@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema",
+  "type": "object",
+  "properties": {
+    "max_windows": {
+      "type": "integer",
+      "description": "Maximum number of due windows to return (default 25, at most 50 = Fusion loop limit)"
+    }
+  }
+}

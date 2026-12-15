@@ -1,0 +1,266 @@
+name: FIM Patch Window - Patch window safety net
+description: 'Hourly: closes the patch windows the main workflow could not close (suppression failed, or session end never seen before the timeout).'
+trigger:
+    next:
+        - DueWindows
+    event: Schedule
+    name: Scheduled
+    schedule:
+        time_cycle: 0 * * * *
+        start_date: ''
+        end_date: ''
+        tz: Etc/UTC
+        skip_concurrent: true
+    type: Scheduled
+actions:
+    CreateVariables:
+        id: 702d15788dbbffdf0b68d8e2f3599aa4
+        class: CreateVariable
+        name: Create variables close_reason, window_status
+        next:
+            - ForEachWindow
+        properties:
+            variable_schema:
+                properties:
+                    close_reason:
+                        type: string
+                    window_status:
+                        type: string
+                type: object
+    DueWindows:
+        id: functions.due_windows.list_due
+        name: List due patch windows (due_windows)
+        next:
+            - due_windows_found
+        properties:
+            max_windows: 25
+            fail_fast_enabled: false
+        version_constraint: ~0
+conditions:
+    due_windows_found:
+        next:
+            - CreateVariables
+        expression: DueWindows.FaaS.due_windows.list_due.count:>0
+        display:
+            - Due windows count is greater than 0
+        name: Due windows found
+loops:
+    ForEachWindow:
+        display: For each window
+        name: For each window
+        for:
+            input: DueWindows.FaaS.due_windows.list_due.windows
+            continue_on_partial_execution: true
+            sequential: true
+        trigger:
+            next:
+                - ResetVariables
+        actions:
+            CloseWindow:
+                id: collections.patch_windows.create
+                name: Close window in patch_windows
+                properties:
+                    aid: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.aid']}
+                    changes_suppressed: ${data['GetCloseSummary.results'][0].changes_suppressed}
+                    close_reason: ${data['WorkflowCustomVariable.close_reason']}
+                    closed_ts: ${data['GetCloseSummary.results'][0].closed_ts}
+                    command_line: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.command_line']}
+                    custom_storage_object_key: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.window_key']}
+                    detection_id: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.detection_id']}
+                    dnf_process_id: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.dnf_process_id']}
+                    hostname: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.hostname']}
+                    opened_ts: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.opened_ts']}
+                    session_process_id: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.session_process_id']}
+                    status: ${data['WorkflowCustomVariable.window_status']}
+                    timeout_ts: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.timeout_ts']}
+                    user: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.user']}
+                version_constraint: ~0
+            GetCloseSummary:
+                id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+                inline_configuration:
+                    input_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            aid:
+                                type: string
+                            session_process_id:
+                                type: string
+                        required:
+                            - aid
+                            - session_process_id
+                        type: object
+                    output_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            changes_suppressed:
+                                type: integer
+                            closed_ts:
+                                type: integer
+                        type: object
+                    config:
+                        description: ''
+                        end: now
+                        repo_or_view: search-all
+                        search_name: FIM Patch Window - get close summary
+                        search_query: '#event_simpleName=FileIntegrityMonitorRuleMatched aid=?aid
+
+                            | join(query={#event_simpleName=ProcessRollup2 aid=?aid SessionProcessId=?session_process_id | ContextProcessId := TargetProcessId}, field=ContextProcessId, include=[SessionProcessId])
+
+                            | change_id := replace("-", with="", field=id)
+
+                            | groupBy([change_id], function=[])
+
+                            | count(as=changes_suppressed)
+
+                            | closed_ts := now() / 1000
+
+                            | closed_ts := math:floor(closed_ts)
+
+                            | table([changes_suppressed, closed_ts])'
+                        search_query_args:
+                            aid: ffffffffffffffffffffffffffffffff
+                            session_process_id: test
+                        start: 7d
+                        tags:
+                            - FIM-PATCH-WINDOW
+                class: Inline.QueryEvent
+                name: FIM patch window - get close summary
+                next:
+                    - CloseWindow
+                properties:
+                    aid: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.aid']}
+                    logscale_search_start_time: 1 day
+                    output_files_only: false
+                    session_process_id: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.session_process_id']}
+                    workflow_csv_header_fields: []
+                    workflow_export_event_query_results_to_csv: false
+                version_constraint: ~1
+            GetPatchChanges:
+                id: cdf5c3e0d69f156eaaf56c1f5d3f1b66
+                inline_configuration:
+                    input_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            aid:
+                                type: string
+                            batch_size:
+                                type: integer
+                            session_process_id:
+                                type: string
+                        required:
+                            - aid
+                            - session_process_id
+                            - batch_size
+                        type: object
+                    output_schema:
+                        $schema: https://json-schema.org/draft-07/schema
+                        properties:
+                            batch:
+                                type: string
+                            batch_size:
+                                type: integer
+                            ids_inner:
+                                type: string
+                            ids_json:
+                                type: string
+                        type: object
+                    config:
+                        description: ''
+                        end: now
+                        repo_or_view: search-all
+                        search_name: FIM Patch Window - get patch changes
+                        search_query: '#event_simpleName=FileIntegrityMonitorRuleMatched aid=?aid
+
+                            | join(query={#event_simpleName=ProcessRollup2 aid=?aid SessionProcessId=?session_process_id | ContextProcessId := TargetProcessId}, field=ContextProcessId, include=[SessionProcessId])
+
+                            | change_id := replace("-", with="", field=id)
+
+                            | groupBy([change_id], function=[])
+
+                            | sort(change_id, order=asc, limit=max)
+
+                            | accumulate(count(as=n))
+
+                            | batch := (n - 1) / ?batch_size
+
+                            | batch := math:floor(batch)
+
+                            | groupBy([batch], function=[collect(change_id, separator="\",\""), count(as=batch_size)])
+
+                            | ids_json := format("[\"%s\"]", field=[change_id])
+
+                            | ids_inner := change_id
+
+                            | table([batch, batch_size, ids_json, ids_inner])'
+                        search_query_args:
+                            aid: ffffffffffffffffffffffffffffffff
+                            batch_size: '100'
+                            session_process_id: test
+                        start: 7d
+                        tags:
+                            - FIM-PATCH-WINDOW
+                class: Inline.QueryEvent
+                name: FIM patch window - get patch changes
+                next:
+                    - ForEachBatch
+                properties:
+                    aid: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.aid']}
+                    batch_size: 100
+                    logscale_search_start_time: 1 day
+                    output_files_only: false
+                    session_process_id: ${data['DueWindows.FaaS.due_windows.list_due.windows.#.session_process_id']}
+                    workflow_csv_header_fields: []
+                    workflow_export_event_query_results_to_csv: false
+                version_constraint: ~1
+            ResetVariables:
+                id: 6c6eab39063fa3b72d98c82af60deb8a
+                class: UpdateVariable
+                name: Reset variables (safety_net, closed)
+                next:
+                    - GetPatchChanges
+                properties:
+                    WorkflowCustomVariable:
+                        close_reason: safety_net
+                        window_status: closed
+        loops:
+            ForEachBatch:
+                display: For each batch of 100 changes
+                name: For each batch of 100 changes
+                next:
+                    - GetCloseSummary
+                for:
+                    input: GetPatchChanges.results
+                    continue_on_partial_execution: false
+                    sequential: true
+                trigger:
+                    next:
+                        - FvSuppress
+                actions:
+                    FvSuppress:
+                        id: functions.fv_suppress.suppress
+                        name: Suppress FileVantage changes (fv_suppress)
+                        next:
+                            - suppress_not_ok
+                        properties:
+                            change_ids: ${data['GetPatchChanges.results.#.ids_inner']}
+                            comment: Patch window ${data['DueWindows.FaaS.due_windows.list_due.windows.#.window_key']} closed by Fusion SOAR (${data['WorkflowCustomVariable.close_reason']})
+                            fail_fast_enabled: false
+                        version_constraint: ~0
+                    SetSuppressFailed:
+                        id: 6c6eab39063fa3b72d98c82af60deb8a
+                        class: UpdateVariable
+                        name: Set window_status to suppress_failed
+                        properties:
+                            WorkflowCustomVariable:
+                                close_reason: ${data['WorkflowCustomVariable.close_reason']}
+                                window_status: suppress_failed
+                        version_constraint: ~1
+                conditions:
+                    suppress_not_ok:
+                        next:
+                            - SetSuppressFailed
+                        cel_expression: data['FvSuppress.FaaS.fv_suppress.suppress.status'] != 'ok' || data['FvSuppress.FaaS.fv_suppress.suppress.not_found'] > 0
+                        display:
+                            - fv_suppress status is not ok, or changes unknown to FileVantage
+                        name: Suppress not ok
+provision_on_install: true

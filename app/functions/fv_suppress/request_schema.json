@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema",
+  "type": "object",
+  "properties": {
+    "change_ids": {
+      "type": "string",
+      "description": "FileVantage change IDs (32 hex characters each), in any separated form: comma list, JSON array text or the ids_inner CQL output"
+    },
+    "comment": {
+      "type": "string",
+      "description": "Audit comment stored on the FileVantage suppress action"
+    }
+  },
+  "required": ["change_ids", "comment"]
+}

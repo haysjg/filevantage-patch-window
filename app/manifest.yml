@@ -1,0 +1,102 @@
+app_id: 1637320eb77a4d0885116f0df7827b4c
+name: FIM Patch Window
+description: Suppresses the FileVantage changes made by RHEL dnf/yum patch sessions. Custom development, not supported by CrowdStrike.
+logo: ""
+vendor: CrowdStrike
+vendor_products: []
+use_case: Endpoint security
+manifest_version: "2023-05-09"
+ignored:
+    - .+\\node_modules$
+    - .+\\node_modules\\.+
+    - .+\\venv$
+    - .+\\venv\\.+
+ui:
+    homepage: ""
+    extensions: []
+    pages: {}
+    dashboards: {}
+    navigation: {}
+api_integrations: []
+rtr_scripts: []
+collections:
+    - name: patch_windows
+      description: RHEL patch windows (one object per sudo patch session)
+      schema: collections/patch_windows.json
+      permissions: []
+      workflow_integration:
+        system_action: false
+        tags: []
+auth:
+    scopes:
+        - fim:read
+        - fim:write
+        - custom-storage:read
+        - custom-storage:write
+    permissions: {}
+    roles: []
+functions:
+    - id: 940f75f89ff54d9e9ae25a639a024abc
+      name: fv_suppress
+      config: null
+      description: Suppress FileVantage changes in batches of 100 with the app's own credentials (skips changes already suppressed)
+      path: functions/fv_suppress
+      environment_variables: {}
+      handlers:
+        - name: suppress
+          description: Suppress FileVantage changes and wait for each action to finish
+          method: POST
+          api_path: /suppress
+          payload_type: ""
+          request_schema: request_schema.json
+          response_schema: response_schema.json
+          workflow_integration:
+            id: 8f176dd3b1d349f5831e54330a46459e
+            disruptive: false
+            system_action: false
+            tags:
+                - 1637320eb77a4d0885116f0df7827b4c
+                - FIM Patch Window
+          permissions: []
+      language: python
+      max_exec_duration_seconds: 600
+      max_exec_memory_mb: 256
+    - id: 84b1baa7011547ed910a86fc332a7414
+      name: due_windows
+      config: null
+      description: 'List the patch windows the safety net must close: re-reads each object (the search index can be stale) and keeps suppress_failed or open past timeout'
+      path: functions/due_windows
+      environment_variables: {}
+      handlers:
+        - name: list_due
+          description: Return the due patch windows with all their fields
+          method: POST
+          api_path: /due
+          payload_type: ""
+          request_schema: due_request_schema.json
+          response_schema: due_response_schema.json
+          workflow_integration:
+            id: cffdadb6d3c44d77b7e7f6ee18afbfaf
+            disruptive: false
+            system_action: false
+            tags:
+                - 1637320eb77a4d0885116f0df7827b4c
+                - FIM Patch Window
+          permissions: []
+      language: python
+      max_exec_duration_seconds: 120
+      max_exec_memory_mb: 256
+workflows:
+    - id: 591ed156a48347dba693fb77cb4f475e
+      name: FIM Patch Window - Patch window
+      path: workflows/patch_window.yml
+      permissions: []
+    - id: 5349b6af6f2849dfb63428a0141e00b0
+      name: FIM Patch Window - Patch window safety net
+      path: workflows/patch_window_safety_net.yml
+      permissions: []
+parsers: []
+logscale:
+    saved_searches: []
+lookup_files: []
+docs: {}
